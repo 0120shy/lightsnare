@@ -1,0 +1,8 @@
+html, body { height: 100%; margin: 0; background: #0a1026; }
+body { display: grid; place-items: center; overflow: hidden; }
+canvas {
+  width: min(100vw, 177.78vh);
+  aspect-ratio: 16 / 9;
+  touch-action: manipulation;
+  user-select: none;
+}

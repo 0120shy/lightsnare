@@ -1,0 +1,4 @@
+# Per-user IDE state; the shared .idea files stay versioned.
+.idea/workspace.xml
+.idea/shelf/
+node_modules/
