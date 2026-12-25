@@ -1,7 +1,7 @@
 import { cues, unlockAudio } from './audio.js';
 import { createLeaderboard } from './leaderboard.js';
 import { advance, call, createSession } from './session.js';
-import { createView, gateAt, letterAt } from './view.js';
+import { WIDTH, createView, gateAt, letterAt } from './view.js';
 
 // A paused tab must not fast-forward the round when it becomes visible again.
 const MAX_FRAME_MS = 100;
@@ -82,7 +82,7 @@ addEventListener('keydown', (event) => {
 });
 
 canvas.addEventListener('pointerdown', (event) => {
-  const scale = canvas.width / canvas.clientWidth;
+  const scale = WIDTH / canvas.clientWidth;
   const x = event.offsetX * scale;
   const y = event.offsetY * scale;
   unlockAudio();
