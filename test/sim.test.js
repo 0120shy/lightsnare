@@ -81,6 +81,35 @@ test('a dash kills drones but only stuns a tank', () => {
   assert.equal(run.kills, 1);
 });
 
+test('a bullet hit costs one heart and clears the bullets around the player', () => {
+  const run = createRun(1);
+  const { x, z, hp } = run.player;
+  Object.assign(run, { nextSpawn: 99, warnings: [{ type: 'chaser', x: 9, z: 0, left: 99 }] });
+  run.player.safe = 0;
+  run.bullets = [0, 2, 12].map((offset) => ({ x: x + offset, z, vx: 0, vz: 0 }));
+  step(run, { x, z, dash: false }, DT);
+  assert.equal(run.player.hp, hp - 1);
+  assert.deepEqual(run.bullets.map((b) => b.x), [x + 12]);
+});
+
+test('at most one tank is on the floor at a time', () => {
+  for (let seed = 1; seed <= 10; seed++) {
+    const run = createRun(seed);
+    let seen = 0;
+    while (run.phase === 'play') {
+      run.player.safe = 1;
+      // A floor full of drones would leave no room for tanks.
+      run.enemies = run.enemies.filter((e) => e.type === 'tank' || e.type === 'boss');
+      step(run, { x: 0, z: 0, dash: false }, DT);
+      const tanks = [...run.enemies, ...run.warnings].filter((e) => e.type === 'tank').length;
+      assert.ok(tanks <= 1);
+      seen = Math.max(seen, tanks);
+    }
+    assert.equal(run.phase, 'timeup');
+    assert.equal(seen, 1);
+  }
+});
+
 test('runs end, stay on the floor, and reward acting over waiting', () => {
   const idle = play(() => ({ x: 0, z: 0, dash: false }), 30);
   const active = play(chaser, 30);
@@ -91,5 +120,7 @@ test('runs end, stay on the floor, and reward acting over waiting', () => {
     for (const body of [run.player, ...run.enemies]) assert.ok(Math.abs(body.x) <= HALF_X && Math.abs(body.z) <= HALF_Z);
   }
   assert.ok(average(idle, (r) => r.time) < 20);
+  // This player never dodges or draws loops, and still has to meet the boss in most runs.
+  assert.ok(active.filter((r) => r.bossSent).length > active.length / 2);
   assert.ok(average(active, (r) => r.score) > 20 * average(idle, (r) => r.score) + 1);
 });

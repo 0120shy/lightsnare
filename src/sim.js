@@ -10,8 +10,8 @@ export const BOSS_HP = 3;
 // Difficulty stops rising here, so that the last part is about the boss.
 const PEAK_SECONDS = 75;
 export const MAX_CHARGES = 3;
-export const MAX_HP = 3;
-export const TRAIL_SECONDS = 1.7;
+export const MAX_HP = 5;
+export const TRAIL_SECONDS = 2.1;
 export const AIM_SECONDS = 0.75;
 export const RADIUS = { chaser: 0.75, gunner: 0.85, tank: 1.2, boss: 2 };
 const DASH_SPEED = 78;
@@ -19,14 +19,16 @@ const DASH_MIN = 2;
 export const DASH_MAX = 8.5;
 const BLADE = 0.75;
 const DRIFT = 6;
-const RECHARGE = 0.6;
+const RECHARGE = 0.45;
 const CHAIN_SECONDS = 2.6;
 const SPAWN_WARNING = 0.75;
 const MAX_ENEMIES = 30;
-const BULLET_SPEED = 7.5;
-const BOSS_BULLETS = 14;
+const BULLET_SPEED = 6;
+const BOSS_BULLETS = 10;
 const MIN_LOOP_AREA = 3;
 const ACE_KILLS = 5;
+// Long enough to leave a crowd after a hit instead of losing the next heart to it.
+const HURT_SAFE_SECONDS = 2;
 
 const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 export const multiplier = (run) => Math.min(9, 1 + Math.floor(run.chain / 4));
@@ -175,7 +177,7 @@ function hurt(run, events) {
   const { player } = run;
   if (player.safe > 0 || player.dash) return;
   player.hp -= 1;
-  player.safe = 1.3;
+  player.safe = HURT_SAFE_SECONDS;
   player.charges = MAX_CHARGES;
   run.chain = 0;
   run.bullets = run.bullets.filter((b) => Math.hypot(b.x - player.x, b.z - player.z) > 6);
@@ -197,7 +199,7 @@ function spawn(run) {
   const { random, player, time } = run;
   const heat = Math.min(1, time / PEAK_SECONDS);
   // The boss needs room for loops, so fewer drones arrive next to it.
-  run.nextSpawn = (2.7 - 1.5 * heat) * (run.enemies.some((e) => e.type === 'boss') ? 1.8 : 1);
+  run.nextSpawn = (3.6 - 1.0 * heat) * (run.enemies.some((e) => e.type === 'boss') ? 1.8 : 1);
   const room = MAX_ENEMIES - run.enemies.length - run.warnings.length;
   if (room <= 0) return;
   let x, z;
@@ -210,12 +212,14 @@ function spawn(run) {
   });
   run.spawned += 1;
   const roll = random();
-  if (time > 9 && run.spawned % 3 === 0) {
+  if (time > 14 && run.spawned % 3 === 0) {
     add('gunner', 0, 0);
-    if (heat > 0.45) add('gunner', x > 0 ? -4 : 4, 1.5);
+    if (heat > 0.7) add('gunner', x > 0 ? -4 : 4, 1.5);
   }
-  if (time > 20 && roll < 0.38) add('tank', 0.5, 0.5);
-  const count = Math.min(room, 3 + Math.floor(heat * 4 + random() * 2));
+  // Only a loop destroys a tank, so they would pile up on a player who is still learning loops.
+  const tankAround = [...run.enemies, ...run.warnings].some((e) => e.type === 'tank');
+  if (time > 24 && roll < 0.3 && !tankAround) add('tank', 0.5, 0.5);
+  const count = Math.min(room, 2 + Math.floor(heat * 3 + random()));
   for (let i = 0; i < count; i++) {
     const angle = (i / count) * Math.PI * 2 + roll * 6;
     add('chaser', Math.cos(angle) * 1.7, Math.sin(angle) * 1.7);
@@ -234,7 +238,7 @@ function updateEnemy(run, e, dt, events) {
   const d = Math.hypot(dx, dz) || 1;
   let vx = dx / d;
   let vz = dz / d;
-  let speed = { tank: 2.1, boss: 1.6 }[e.type] ?? 2.8 + 2.4 * Math.min(1, run.time / PEAK_SECONDS);
+  let speed = { tank: 1.7, boss: 1.6 }[e.type] ?? 2.0 + 1.2 * Math.min(1, run.time / PEAK_SECONDS);
   if (e.type === 'gunner' || e.type === 'boss') {
     if (e.type === 'gunner') speed = d > 9 ? 3 : d < 6 ? -2.4 : 0;
     if (e.aim > 0) {
@@ -285,6 +289,8 @@ export function step(run, input, dt) {
     run.bossSent = true;
     const x = run.player.x > 0 ? -9 : 9;
     run.warnings.push({ type: 'boss', x, z: 0, left: 2 });
+    // The boss fight starts with a spare heart, so that reaching it hurt is not the end.
+    run.player.hp = Math.min(MAX_HP, run.player.hp + 1);
     events.push({ type: 'boss', x, z: 0 });
   }
   run.warnings = run.warnings.filter((w) => {
@@ -298,15 +304,18 @@ export function step(run, input, dt) {
 
   movePlayer(run, input, dt, events);
   for (const e of [...run.enemies]) updateEnemy(run, e, dt, events);
+  let hit = false;
   run.bullets = run.bullets.filter((b) => {
     b.x += b.vx * dt;
     b.z += b.vz * dt;
     if (Math.hypot(b.x - run.player.x, b.z - run.player.z) < 0.55 && run.player.safe <= 0 && !run.player.dash) {
-      hurt(run, events);
+      hit = true;
       return false;
     }
     return Math.abs(b.x) < HALF_X && Math.abs(b.z) < HALF_Z;
   });
+  // After the filter, because a hit also clears the bullets around the player.
+  if (hit) hurt(run, events);
   if (run.phase !== 'play') return events;
   const { x, z } = run.player;
   if (events.some((event) => event.type === 'kill' && event.enemy === 'boss')) {

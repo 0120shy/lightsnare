@@ -20,7 +20,7 @@ sequence.
 - Cross your own trail: detonate the loop. Five or more kills in one loop is an ACE, which adds 1000
   points and one health.
 - Red drones chase, yellow drones shoot, purple tanks and the Warden can only be hurt by loops.
-- Three hits end the run. Trapping the Warden three times wins it.
+- Five hits end the run, and the Warden's arrival restores one. Trapping the Warden three times wins it.
 - After a run, enter three initials to join today's scores, or click elsewhere to go again.
 
 ## Booth setup
