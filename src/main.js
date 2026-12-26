@@ -1,9 +1,8 @@
 import { createLeaderboard } from './leaderboard.js';
-import { BOSS_HP, MAX_HP, RUN_SECONDS, createRun, multiplier, step } from './sim.js';
+import { BOSS_HP, MAX_HP, RUN_SECONDS, STEP_SECONDS, createRun, multiplier, step } from './sim.js';
 import { play, unlockAudio, updateMusic } from './sound.js';
 import { createView } from './view.js';
 
-const STEP = 1 / 120;
 // A click slightly before a dash ends still counts.
 const DASH_BUFFER = 0.14;
 const RESULT_DELAY = 1.1;
@@ -99,9 +98,9 @@ function advance(dt) {
   slow = Math.max(0, slow - dt);
   debt += slow > 0 ? dt * 0.3 : dt;
   dashFor -= dt;
-  while (debt >= STEP) {
-    debt -= STEP;
-    for (const event of step(run, { ...pointer, dash: dashFor > 0 }, STEP)) {
+  while (debt >= STEP_SECONDS) {
+    debt -= STEP_SECONDS;
+    for (const event of step(run, { ...pointer, dash: dashFor > 0 }, STEP_SECONDS)) {
       if (event.type === 'dash') dashFor = 0;
       handle(event);
     }

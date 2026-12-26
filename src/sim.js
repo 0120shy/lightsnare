@@ -2,6 +2,8 @@
 // Units: the floor spans x in [-HALF_X, HALF_X] and z in [-HALF_Z, HALF_Z].
 import { createRandom } from './random.js';
 
+// Tick length of the game. A loop preview is exact only for runs that advance by this much.
+export const STEP_SECONDS = 1 / 120;
 export const HALF_X = 16;
 export const HALF_Z = 9;
 export const RUN_SECONDS = 90;
@@ -15,7 +17,7 @@ export const TRAIL_SECONDS = 2.1;
 export const AIM_SECONDS = 0.75;
 export const RADIUS = { chaser: 0.75, gunner: 0.85, tank: 1.2, boss: 2 };
 const DASH_SPEED = 78;
-const DASH_MIN = 2;
+export const DASH_MIN = 2;
 export const DASH_MAX = 8.5;
 const BLADE = 0.75;
 const DRIFT = 6;
@@ -114,7 +116,7 @@ function extendTrail(run, events) {
       run.score += 1000;
       run.player.hp = Math.min(MAX_HP, run.player.hp + 1);
     }
-    events.push({ type: 'loop', polygon, kills: caught.length, ace, x: hit.x, z: hit.z });
+    events.push({ type: 'loop', polygon, caught: caught.map((e) => e.id), kills: caught.length, ace, x: hit.x, z: hit.z });
     run.trail = [point];
     return;
   }
@@ -327,4 +329,25 @@ export function step(run, input, dt) {
     events.push({ type: 'timeup', x, z });
   }
   return events;
+}
+
+/**
+ * Returns the loop that a dash toward the pointer would close now, or null. Leaves the run unchanged.
+ * `caught` holds the enemies of the run that the loop would hit; drones that the dash itself cuts
+ * down first are not among them.
+ */
+export function previewLoop(run, pointer) {
+  if (run.phase !== 'play' || run.player.dash || run.player.charges < 1) return null;
+  // Playing the dash on a copy applies every rule of the real one, such as trail expiry and enemy
+  // movement. The copy needs its own random numbers, because drawing from the run would change it.
+  // They cannot affect the result: a new group takes longer to arrive than a dash lasts.
+  const { random, ...state } = run;
+  const copy = { ...structuredClone(state), random: createRandom(0) };
+  let dash = true;
+  do {
+    const loop = step(copy, { x: pointer.x, z: pointer.z, dash }, STEP_SECONDS).find((e) => e.type === 'loop');
+    if (loop) return { polygon: loop.polygon, caught: run.enemies.filter((e) => loop.caught.includes(e.id)) };
+    dash = false;
+  } while (copy.player.dash && copy.phase === 'play');
+  return null;
 }

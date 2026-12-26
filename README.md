@@ -17,7 +17,8 @@ sequence.
 
 - Click or tap: dash toward that point. Each kill restores one of the three dash charges.
 - Move the pointer: drift slowly.
-- Cross your own trail: detonate the loop. Five or more kills in one loop is an ACE, which adds 1000
+- Cross your own trail: detonate the loop. Before the click, a faint outline shows the loop that the
+  dash would close and rings mark what it would catch. Five or more kills in one loop is an ACE, which adds 1000
   points and one health.
 - Red drones chase, yellow drones shoot, purple tanks and the Warden can only be hurt by loops.
 - Five hits end the run, and the Warden's arrival restores one. Trapping the Warden three times wins it.

@@ -1,7 +1,7 @@
 import { createRandom } from './random.js';
 import { MESHES } from './meshes.js';
 import { BLUR, CITY, FINISH, FLOOR, GLOW, MODEL, SKY } from './shaders.js';
-import { AIM_SECONDS, BOSS_HP, HALF_X, HALF_Z, TRAIL_SECONDS } from './sim.js';
+import { AIM_SECONDS, BOSS_HP, DASH_MAX, DASH_MIN, HALF_X, HALF_Z, RADIUS, TRAIL_SECONDS, previewLoop } from './sim.js';
 
 const FOV = 0.72;
 const EYE = [0, 24.2, 17.4];
@@ -152,6 +152,22 @@ export function createView(canvas) {
       return { x: x + Math.sin(a) * radius, z: z - Math.cos(a) * radius };
     };
     for (let i = 0; i < parts; i++) ribbon(at(i), at(i + 1), y, width, width, color, alpha);
+  }
+  /** Fills any polygon, concave ones included, in bands between the heights of its corners. */
+  function fill(polygon, y, color, alpha) {
+    const edges = polygon.map((a, i) => [a, polygon[(i + 1) % polygon.length]]);
+    const levels = [...new Set(polygon.map((p) => p.z))].sort((a, b) => a - b);
+    for (let i = 1; i < levels.length; i++) {
+      const [top, bottom] = [levels[i - 1], levels[i]];
+      const at = ([a, b], z) => a.x + (b.x - a.x) * (z - a.z) / (b.z - a.z);
+      const sides = edges.filter(([a, b]) => Math.min(a.z, b.z) <= top && Math.max(a.z, b.z) >= bottom)
+        .map((edge) => [at(edge, top), at(edge, bottom)])
+        .sort((a, b) => a[0] + a[1] - b[0] - b[1]);
+      for (let j = 1; j < sides.length; j += 2) {
+        const [[a, b], [c, d]] = [sides[j - 1], sides[j]];
+        for (const [x, z] of [[a, top], [b, bottom], [c, top], [b, bottom], [d, bottom], [c, top]]) vertex(x, y, z, 0, 2, color, alpha);
+      }
+    }
   }
   let camera;
   function sprite(x, y, z, size, color, alpha) {
@@ -309,11 +325,18 @@ export function createView(canvas) {
       if (pointer && run.phase === 'play') {
         const dx = pointer.x - player.x, dz = pointer.z - player.z;
         const reach = Math.hypot(dx, dz) || 1;
-        const l = Math.max(2, Math.min(8.5, reach));
+        const l = Math.max(DASH_MIN, Math.min(DASH_MAX, reach));
         const end = { x: player.x + dx / reach * l, z: player.z + dz / reach * l };
         const ready = player.charges > 0;
         ribbon(player, end, 0.05, 0.05, 0.2, ready ? COLORS.player : [0.5, 0.5, 0.6], 0.1, 0.7);
         circle(end.x, end.z, 0.5, 0.06, 0.06, ready ? COLORS.player : [0.5, 0.5, 0.6], 1.2);
+        const loop = previewLoop(run, pointer);
+        if (loop) {
+          // Much dimmer and thinner than a blast, which must stay the brightest thing on the floor.
+          fill(loop.polygon, 0.05, COLORS.loop, 0.06);
+          loop.polygon.forEach((p, i) => ribbon(p, loop.polygon[(i + 1) % loop.polygon.length], 0.34, 0.1, 0.1, COLORS.loop, 0.8));
+          for (const e of loop.caught) circle(e.x, e.z, RADIUS[e.type] + 0.5, 0.08, 0.09, COLORS.loop, 1.1);
+        }
       }
     }
     for (let i = 1; i < run.trail.length; i++) {

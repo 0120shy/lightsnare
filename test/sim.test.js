@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { BOSS_HP, BOSS_SECONDS, HALF_X, HALF_Z, RUN_SECONDS, createRun, step } from '../src/sim.js';
+import { createRandom } from '../src/random.js';
+import { BOSS_HP, BOSS_SECONDS, HALF_X, HALF_Z, RUN_SECONDS, STEP_SECONDS, TRAIL_SECONDS, createRun, previewLoop, step } from '../src/sim.js';
 
-const DT = 1 / 120;
+const DT = STEP_SECONDS;
 
 function play(policy, count) {
   return Array.from({ length: count }, (_, seed) => {
@@ -48,6 +49,82 @@ function dashTo(run, x, z) {
   while (run.player.dash && run.phase === 'play') events.push(...step(run, { x, z, dash: false }, DT));
   return events;
 }
+
+/** Two dashes are done, so that a third one toward (-4, 4) closes a triangle. */
+function almostClosed() {
+  const run = createRun(1);
+  const enemies = [['tank', 0.1, -0.3], ['chaser', 0.4, 0.5], ['gunner', -9, -6], ['chaser', -1.7, -1.4]]
+    .map(([type, x, z], i) => ({ id: i + 1, type, x, z, dir: 0, age: 0, stun: 0, aim: 0, cooldown: 9 }));
+  Object.assign(run, { nextSpawn: 99 });
+  Object.assign(run.player, { x: -4, z: 2 });
+  dashTo(run, 4, 2);
+  dashTo(run, 0, -5);
+  return Object.assign(run, { enemies });
+}
+
+/** Compares the preview with the dash itself and returns the preview. */
+function checkPreview(run, x, z) {
+  const { random, ...state } = run;
+  const before = structuredClone(state);
+  run.random = () => assert.fail('the preview drew a random number');
+  const preview = previewLoop(run, { x, z });
+  assert.deepEqual({ ...run, random: null }, { ...before, random: null });
+  run.random = random;
+  const loop = dashTo(run, x, z).find((e) => e.type === 'loop');
+  assert.deepEqual(preview && { polygon: preview.polygon, caught: preview.caught.map((e) => e.id) },
+    loop ? { polygon: loop.polygon, caught: loop.caught } : null);
+  return preview;
+}
+
+test('the preview shows the loop that the dash then closes', () => {
+  const run = almostClosed();
+  const [tank, chaser] = run.enemies;
+  // The gunner is outside, and the dash itself cuts down the last chaser.
+  assert.deepEqual(checkPreview(run, -4, 4).caught, [tank, chaser]);
+});
+
+test('no loop is previewed when the dash closes none', () => {
+  assert.equal(checkPreview(almostClosed(), 6, -7), null);
+  const short = almostClosed();
+  assert.equal(checkPreview(short, short.player.x - 0.5, short.player.z + 1), null);
+  const expired = almostClosed();
+  expired.time += TRAIL_SECONDS;
+  assert.equal(checkPreview(expired, -4, 4), null);
+  const tiny = createRun(1);
+  Object.assign(tiny, { nextSpawn: 99 });
+  Object.assign(tiny.player, { x: 0, z: 0 });
+  dashTo(tiny, 2, 0);
+  dashTo(tiny, 1, -1.8);
+  assert.equal(checkPreview(tiny, 0.5, 1), null);
+});
+
+test('no loop is previewed while dashing or without a charge', () => {
+  const run = almostClosed();
+  assert.ok(previewLoop(run, { x: -4, z: 4 }));
+  assert.equal(previewLoop({ ...run, player: { ...run.player, charges: 0 } }, { x: -4, z: 4 }), null);
+  step(run, { x: -4, z: 4, dash: true }, DT);
+  assert.ok(run.player.dash);
+  assert.equal(previewLoop(run, { x: -4, z: 4 }), null);
+});
+
+test('previews match real dashes throughout whole runs, arena edges included', () => {
+  let loops = 0;
+  let misses = 0;
+  for (let seed = 1; seed <= 10; seed++) {
+    const run = createRun(seed);
+    const aim = createRandom(seed + 100);
+    while (run.phase === 'play') {
+      // Targets beyond the floor press many of the dashes against its edges.
+      const [x, z] = [(aim() * 2 - 1) * (HALF_X + 3), (aim() * 2 - 1) * (HALF_Z + 3)];
+      run.player.safe = 1;
+      if (run.player.charges > 0) {
+        if (checkPreview(run, x, z)) loops += 1;
+        else misses += 1;
+      } else step(run, { x, z, dash: false }, DT);
+    }
+  }
+  assert.ok(loops > 50 && misses > 50);
+});
 
 test('the boss arrives on time and falls to three loops, which wins the run', () => {
   const run = createRun(1);
