@@ -1,116 +1,244 @@
-import { cues, unlockAudio } from './audio.js';
 import { createLeaderboard } from './leaderboard.js';
-import { advance, call, createSession } from './session.js';
-import { WIDTH, createView, gateAt, letterAt } from './view.js';
+import { BOSS_HP, MAX_HP, RUN_SECONDS, createRun, multiplier, step } from './sim.js';
+import { play, unlockAudio, updateMusic } from './sound.js';
+import { createView } from './view.js';
 
-// A paused tab must not fast-forward the round when it becomes visible again.
-const MAX_FRAME_MS = 100;
+const STEP = 1 / 120;
+// A click slightly before a dash ends still counts.
+const DASH_BUFFER = 0.14;
+const RESULT_DELAY = 1.1;
+// Keeps the last frantic clicks of a run from skipping the result.
+const RESULT_LOCK = 0.7;
 // Returns an abandoned booth screen to the title for the next player.
-const IDLE_TIMEOUT_MS = 20_000;
-// Keeps a last-moment press from skipping the screen that just appeared.
-const SCREEN_LOCK_MS = 800;
-const INITIALS_LENGTH = 3;
-const GATE_KEYS = {
-  Digit1: 0, Digit2: 1, Digit3: 2, Numpad1: 0, Numpad2: 1, Numpad3: 2,
-  ArrowLeft: 0, ArrowDown: 1, ArrowUp: 1, ArrowRight: 2,
+const IDLE_SECONDS = 30;
+const LIVE_INTERVAL = 0.1;
+const INITIALS = 3;
+const TOP_ROWS = 7;
+const HINTS = {
+  dash: 'CLICK TO DASH THROUGH THEM',
+  loop: 'DASH IN A TRIANGLE. CROSS YOUR OWN LIGHT TO BLOW UP EVERYTHING INSIDE',
+  tank: 'PURPLE ARMOR RESISTS DASHES. TRAP IT IN A LOOP',
+  boss: 'TRAP THE WARDEN IN A LOOP 3 TIMES',
 };
 
-const canvas = document.querySelector('#game');
-const render = createView(canvas);
+const element = (id) => document.getElementById(id);
+const canvas = element('game');
+const view = createView(canvas);
 const leaderboard = createLeaderboard(localStorage);
-// ?seed=<number> replays identical rounds, for testing and for fair head-to-head play.
+const live = new BroadcastChannel('skyloop.live');
+// ?seed=<number> replays identical arrivals, for testing and for fair head-to-head play.
 const fixedSeed = new URLSearchParams(location.search).get('seed');
+const seed = () => (fixedSeed === null ? crypto.getRandomValues(new Uint32Array(1))[0] : Number(fixedSeed));
+const pointer = { x: 0, z: -4 };
 
-const state = { screen: 'title', session: null, initials: '', scores: leaderboard.today(), rank: -1 };
-let idleMs = 0;
-let lastFrame = performance.now();
+let screen = 'title';
+let run = createRun(seed());
+let initials = '';
+let idleFor = 0;
+let liveIn = 0;
+let learned = {};
+let dashFor = 0;
+let debt = 0;
+let hold = 0;
+let slow = 0;
+let overFor = 0;
+let shownScore = 0;
+let last = performance.now();
 
-function show(screen) {
-  state.screen = screen;
-  idleMs = 0;
-  if (screen === 'title' || screen === 'board') state.scores = leaderboard.today();
+function setScreen(next) {
+  screen = next;
+  idleFor = 0;
+  document.body.dataset.screen = next;
 }
 
 function start() {
-  const seed = fixedSeed === null ? crypto.getRandomValues(new Uint32Array(1))[0] : Number(fixedSeed);
-  Object.assign(state, { session: createSession(seed), initials: '', rank: -1 });
-  show('play');
+  run = createRun(seed());
+  learned = {};
+  dashFor = debt = hold = slow = overFor = shownScore = 0;
+  element('labels').replaceChildren();
+  setScreen('play');
 }
 
-function playResultCue() {
-  cues[state.session.results.at(-1).held ? 'held' : 'breached']();
+function label(text, x, z, kind) {
+  const { left, top } = view.project(x, z);
+  const node = document.createElement('div');
+  node.className = `label ${kind}`;
+  node.textContent = text;
+  node.style.left = `${left * 100}%`;
+  node.style.top = `${top * 100}%`;
+  node.addEventListener('animationend', () => node.remove());
+  element('labels').append(node);
+}
+
+function handle(event) {
+  view.react(event);
+  play(event, run.chain);
+  if (event.type === 'loop' && event.kills) learned.loop = true;
+  if (event.type === 'loop' || event.type === 'boss') live.postMessage({ type: event.type, ace: event.ace, kills: event.kills });
+  if (event.type === 'kill') {
+    hold = Math.max(hold, 0.028);
+    if (!event.looped) label(event.points, event.x, event.z, 'points');
+  } else if (event.type === 'loop' && event.kills) {
+    hold = 0.09;
+    slow = 0.22 + Math.min(0.3, event.kills * 0.05);
+    label(event.ace ? `ACE  ×${event.kills}` : `LOOP  ×${event.kills}`, event.x, event.z, event.ace ? 'ace' : 'loop');
+  } else if (event.type === 'crack') {
+    hold = 0.1;
+    label(`${BOSS_HP - event.left}/${BOSS_HP}`, event.x, event.z, 'ace');
+  } else if (event.type === 'hurt') {
+    hold = 0.12;
+    slow = 0.3;
+  } else if (event.type === 'dead') slow = 1;
+}
+
+function advance(dt) {
+  if (hold > 0) {
+    hold -= dt;
+    return;
+  }
+  slow = Math.max(0, slow - dt);
+  debt += slow > 0 ? dt * 0.3 : dt;
+  dashFor -= dt;
+  while (debt >= STEP) {
+    debt -= STEP;
+    for (const event of step(run, { ...pointer, dash: dashFor > 0 }, STEP)) {
+      if (event.type === 'dash') dashFor = 0;
+      handle(event);
+    }
+  }
+  if (run.phase === 'play') return;
+  overFor += dt;
+  if (overFor < RESULT_DELAY || screen !== 'play') return;
+  element('verdict').textContent = { won: 'ROOFTOP SAVED', timeup: 'OUT OF TIME', dead: 'SHOT DOWN' }[run.phase];
+  element('final').textContent = run.score.toLocaleString('en-US');
+  element('stats').textContent = `${run.kills} KILLS   ·   BEST CHAIN ${run.bestChain}   ·   ${run.loops} LOOPS`;
+  initials = '';
+  showInitials();
+  document.body.dataset.panel = run.score > 0 ? 'initials' : 'board';
+  showBoard(-1);
+  setScreen('over');
+}
+
+function showInitials() {
+  element('initials').textContent = initials.padEnd(INITIALS, '_');
+}
+
+function showBoard(rank) {
+  const entries = leaderboard.today();
+  const rows = entries.slice(0, TOP_ROWS).map((entry, i) => ({ ...entry, place: i }));
+  // A player outside the top rows still sees their own place, in the last row.
+  if (rank >= TOP_ROWS) rows[TOP_ROWS - 1] = { ...entries[rank], place: rank };
+  element('top').replaceChildren(...rows.map(({ name, score, place }) => {
+    const row = document.createElement('li');
+    row.classList.toggle('mine', place === rank);
+    for (const value of [place + 1, name, score.toLocaleString('en-US')]) {
+      const cell = document.createElement('span');
+      cell.textContent = value;
+      row.append(cell);
+    }
+    return row;
+  }));
 }
 
 function typeInitial(letter) {
-  idleMs = 0;
-  if (letter === 'DELETE') state.initials = state.initials.slice(0, -1);
-  else state.initials += letter;
-  if (state.initials.length < INITIALS_LENGTH) return;
+  if (screen !== 'over' || document.body.dataset.panel !== 'initials') return;
+  idleFor = 0;
+  initials = letter === 'DELETE' ? initials.slice(0, -1) : initials + letter;
+  showInitials();
+  if (initials.length < INITIALS) return;
+  let rank = -1;
   try {
-    state.rank = leaderboard.add(state.initials, state.session.score);
+    rank = leaderboard.add(initials, run.score);
   } catch (error) {
     // Blocked or full storage must not stop the booth; the run just stays off the board.
     console.error('Score not saved', error);
   }
-  show('board');
+  showBoard(rank);
+  document.body.dataset.panel = 'board';
 }
 
-function press(gate) {
-  if (state.screen === 'play') {
-    if (gate >= 0 && call(state.session, gate)) playResultCue();
-  } else if (state.screen === 'title') start();
-  else if (idleMs < SCREEN_LOCK_MS) return;
-  else if (state.screen === 'result') show(state.session.score > 0 ? 'initials' : 'board');
-  else if (state.screen === 'board') start();
+function currentHint() {
+  if (run.phase !== 'play') return '';
+  if (run.enemies.some((e) => e.type === 'boss')) return HINTS.boss;
+  if (run.kills < 3) return HINTS.dash;
+  if (!learned.loop) return HINTS.loop;
+  const tank = run.enemies.some((e) => e.type === 'tank');
+  if (tank) learned.tank ??= run.time;
+  return tank && run.time - learned.tank < 5 ? HINTS.tank : '';
 }
 
+function updateHud(dt) {
+  shownScore += (run.score - shownScore) * Math.min(1, dt * 14);
+  element('score').textContent = Math.round(shownScore).toLocaleString('en-US');
+  element('time').textContent = Math.max(0, Math.ceil(RUN_SECONDS - run.time));
+  element('mult').textContent = `×${multiplier(run)}`;
+  element('chain').textContent = run.chain > 1 ? `${run.chain} CHAIN` : '';
+  element('fuse').style.transform = `scaleX(${run.chain ? Math.max(0, run.chainLeft / 2.6) : 0})`;
+  const hint = screen === 'play' ? currentHint() : '';
+  if (element('hint').textContent !== hint) element('hint').textContent = hint;
+  element('hp').textContent = '◆'.repeat(run.player.hp) + '◇'.repeat(MAX_HP - run.player.hp);
+}
+
+addEventListener('pointermove', (event) => {
+  idleFor = 0;
+  Object.assign(pointer, view.pick(event));
+});
+addEventListener('pointerdown', (event) => {
+  unlockAudio();
+  if (event.target.closest('#keys')) return;
+  Object.assign(pointer, view.pick(event));
+  if (screen === 'play') dashFor = DASH_BUFFER;
+  else if (screen === 'title' || overFor > RESULT_DELAY + RESULT_LOCK) start();
+});
 addEventListener('keydown', (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-  if (state.screen === 'initials') {
-    // event.code names the physical key, so a non-Latin input method cannot block typing.
-    const letter = event.code === 'Backspace' ? 'DELETE' : /^Key([A-Z])$/.exec(event.code)?.[1];
-    if (!letter) return;
-    event.preventDefault();
-    typeInitial(letter);
-    return;
-  }
-  const gate = GATE_KEYS[event.code] ?? -1;
-  if (gate < 0 && event.code !== 'Space' && event.code !== 'Enter') return;
-  event.preventDefault();
-  unlockAudio();
-  press(gate);
-});
-
-canvas.addEventListener('pointerdown', (event) => {
-  const scale = WIDTH / canvas.clientWidth;
-  const x = event.offsetX * scale;
-  const y = event.offsetY * scale;
-  unlockAudio();
-  if (state.screen !== 'initials') return press(gateAt(x, y));
-  const letter = letterAt(x, y);
+  // event.code names the physical key, so a non-Latin input method cannot block typing.
+  const letter = event.code === 'Backspace' ? 'DELETE' : /^Key([A-Z])$/.exec(event.code)?.[1];
   if (letter) typeInitial(letter);
 });
+addEventListener('contextmenu', (event) => event.preventDefault());
+// A lost graphics device cannot be drawn to again; scores are in storage, so a reload is safe.
+canvas.addEventListener('webglcontextlost', () => location.reload());
 
-function advancePlay(ms) {
-  for (const event of advance(state.session, ms)) {
-    if (event.type === 'report') {
-      if (event.report.jammed) cues.jammed();
-      else cues.report(event.report.gate);
-    } else if (event.phase === 'glimpse') cues.glimpse();
-    else if (event.phase === 'reveal') playResultCue();
-    else if (event.phase === 'done') show('result');
-  }
+element('keys').append(...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'DELETE'].map((letter) => {
+  const key = document.createElement('button');
+  key.type = 'button';
+  key.textContent = letter === 'DELETE' ? '⌫' : letter;
+  key.setAttribute('aria-label', letter);
+  key.addEventListener('click', () => typeInitial(letter));
+  return key;
+}));
+
+function shareLive(dt) {
+  liveIn -= dt;
+  if (liveIn > 0) return;
+  liveIn = LIVE_INTERVAL;
+  const boss = run.enemies.find((e) => e.type === 'boss');
+  live.postMessage({
+    type: 'state', playing: screen === 'play', score: run.score, chain: run.chain, multiplier: multiplier(run),
+    time: Math.max(0, Math.ceil(RUN_SECONDS - run.time)), hp: run.player.hp, boss: boss ? BOSS_HP - boss.hp : null,
+  });
+}
+
+function showTitle() {
+  run = createRun(seed());
+  const [top] = leaderboard.today();
+  element('title-best').textContent = top ? `TODAY'S BEST   ${top.name}   ${top.score.toLocaleString('en-US')}` : '';
+  setScreen('title');
 }
 
 function frame(now) {
-  const ms = Math.min(now - lastFrame, MAX_FRAME_MS);
-  lastFrame = now;
-  if (state.screen === 'play') advancePlay(ms);
-  else {
-    idleMs += ms;
-    if (idleMs > IDLE_TIMEOUT_MS) show('title');
-  }
-  render(state);
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  idleFor += dt;
+  if (screen !== 'title') advance(dt);
+  if (screen === 'over' && idleFor > IDLE_SECONDS) showTitle();
+  view.render(run, { dt: hold > 0 ? dt * 0.15 : slow > 0 ? dt * 0.4 : dt, pointer, title: screen === 'title' });
+  updateHud(dt);
+  shareLive(dt);
+  updateMusic(screen === 'play' && run.phase === 'play', Math.min(1, (multiplier(run) - 1) / 6 + run.time / 200));
   requestAnimationFrame(frame);
 }
+
+showTitle();
 requestAnimationFrame(frame);

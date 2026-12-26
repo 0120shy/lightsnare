@@ -1,4 +1,4 @@
-const KEY = 'skycall.scores';
+const KEY = 'skyloop.scores';
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 

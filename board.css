@@ -2,28 +2,61 @@ body {
   box-sizing: border-box;
   height: 100vh;
   margin: 0;
-  padding: 4vh 8vw;
+  padding: 4vh 6vw;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(#070b1f, #1b1f52 55%, #4b3a7c);
-  color: #f2f6ff;
-  font: 800 4.4vh system-ui, sans-serif;
+  overflow: hidden;
+  background: linear-gradient(#03050d, #0b1030 60%, #1a1438);
+  color: #eef5ff;
+  font: 700 5vh "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  font-stretch: condensed;
 }
-.city { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; }
-h1 { margin: 0 0 2vh; color: #3ee6a8; font-size: 7vh; text-align: center; }
+.city { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; opacity: 0.35; }
+h1 { margin: 0 0 2vh; font-size: 10vh; line-height: 1; letter-spacing: 0.06em; text-shadow: 0 0 4vh rgb(70 150 255 / 0.85); }
+h1 small { font-size: 4vh; letter-spacing: 0.14em; color: #ffd27a; text-shadow: none; }
+.live {
+  display: none;
+  grid-template-columns: auto auto 1fr auto auto;
+  align-items: baseline;
+  gap: 2.5vw;
+  margin-bottom: 2vh;
+  padding: 1vh 2vw;
+  background: rgb(47 125 255 / 0.28);
+  box-shadow: inset 0 0 0 0.3vh #4aa8ff;
+  white-space: pre;
+}
+[data-live="on"] .live { display: grid; }
+.live span:first-child { color: #ff6d58; letter-spacing: 0.12em; }
+.live b { font-size: 9vh; line-height: 1; min-width: 5ch; font-variant-numeric: tabular-nums; }
+.live strong { color: #ffd27a; }
 ol { flex: 1; margin: 0; padding: 0; display: grid; gap: 0.8vh; list-style: none; }
 li {
   display: grid;
-  grid-template-columns: 2fr 5fr 4fr;
+  grid-template-columns: 1fr 3fr 4fr;
   align-items: center;
   padding: 0 3vw;
-  border-radius: 1.4vh;
   /* Nearly opaque, so the skyline never lowers the contrast of a score. */
-  background: rgb(20 29 64 / 0.94);
+  background: rgb(16 26 58 / 0.92);
   font-variant-numeric: tabular-nums;
 }
-li span:first-child { color: #aebbe0; }
+li span:first-child { color: #8fb4e8; }
 li span:last-child { text-align: right; }
-li:first-child { background: #3d6bff; }
+li:first-child { background: #2f7dff; }
 li:first-child span:first-child { color: inherit; }
+#shout {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 26vh;
+  color: #ffe09a;
+  background: rgb(3 5 13 / 0.72);
+  text-shadow: 0 0 6vh #ff9a2b;
+  opacity: 0;
+  transition: opacity 0.2s;
+  pointer-events: none;
+  text-align: center;
+  line-height: 0.95;
+}
+[data-shout="on"] #shout { opacity: 1; }
 button { align-self: center; margin-top: 2vh; padding: 1vh 2vw; font: inherit; font-size: 2.4vh; }

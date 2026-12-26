@@ -1,8 +1,60 @@
-html, body { height: 100%; margin: 0; background: #0a1026; }
-body { display: grid; place-items: center; overflow: hidden; }
-canvas {
-  width: min(100vw, 177.78vh);
+* { box-sizing: border-box; margin: 0; }
+body { height: 100vh; display: grid; place-items: center; background: #05060d; overflow: hidden; }
+main {
+  position: relative;
+  container-type: size;
+  width: min(100vw, 100vh * 16 / 9);
   aspect-ratio: 16 / 9;
-  touch-action: manipulation;
+  overflow: hidden;
+  color: #eef5ff;
+  font-family: "Bahnschrift", "DIN Alternate", "Arial Narrow", system-ui, sans-serif;
+  font-stretch: condensed;
   user-select: none;
+  touch-action: none;
 }
+canvas { width: 100%; height: 100%; display: block; }
+[data-screen="play"] main { cursor: none; }
+section, #labels { position: absolute; inset: 0; pointer-events: none; }
+section { display: none; }
+[data-screen="play"] .hud { display: block; }
+[data-screen="title"] .title { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+[data-screen="over"] .over { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 3cqw; padding: 0 5cqw; text-align: center; }
+.hud > div { position: absolute; top: 3cqh; display: flex; flex-direction: column; text-shadow: 0 0 1.2cqh rgb(60 160 255 / 0.7); }
+.hud b { font-size: 7.5cqh; line-height: 1; font-weight: 700; }
+.hud span { font-size: 3cqh; letter-spacing: 0.12em; color: #8fd0ff; }
+.left { left: 3cqw; }
+.center { left: 0; right: 0; align-items: center; }
+.right { right: 3cqw; align-items: flex-end; }
+#mult { color: #ffd27a; }
+#chain { min-height: 1.2em; }
+#fuse { width: 14cqw; height: 0.7cqh; margin-top: 0.6cqh; background: #ffd27a; transform-origin: right; }
+.title { background: linear-gradient(transparent 45%, rgb(4 5 14 / 0.85)); padding-bottom: 2cqh; }
+.title h1 { font-size: 25cqh; line-height: 0.9; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 47cqh; text-shadow: 0 0 6cqh rgb(70 150 255 / 0.85), 0 0.5cqh 0 #2b6fd0; }
+.title p { font-size: 3.4cqh; color: #c5d6ef; }
+.title p b { color: #7fd4ff; }
+.go { margin-top: 3cqh; font-size: 4.4cqh !important; letter-spacing: 0.18em; color: #fff !important; animation: pulse 1.4s infinite; }
+#title-best { margin-top: 1cqh; color: #ffd27a !important; font-size: 3.4cqh; letter-spacing: 0.1em; }
+.over { background: rgb(4 5 14 / 0.72); }
+.entry, .board { display: none; }
+[data-panel="initials"] .entry, [data-panel="board"] .board { display: block; }
+h3 { font-size: 3.4cqh; letter-spacing: 0.16em; color: #ffd27a; }
+#initials { font-size: 13cqh; line-height: 1.15; font-weight: 700; letter-spacing: 0.2em; text-indent: 0.2em; }
+#keys { display: grid; grid-template-columns: repeat(9, 1fr); gap: 0.8cqh; pointer-events: auto; }
+#keys button { height: 8.6cqh; border: 0; border-radius: 1cqh; background: rgb(60 120 210 / 0.35); color: #eef5ff; font-family: inherit; font-size: 4.4cqh; font-weight: 700; cursor: pointer; }
+#keys button:hover { background: #3d8bff; }
+#top { padding: 0; margin-top: 2cqh; list-style: none; font-size: 4.4cqh; font-variant-numeric: tabular-nums; }
+#top li { display: grid; grid-template-columns: 1fr 2fr 3fr; padding: 1cqh 2cqw; margin-bottom: 0.7cqh; background: rgb(50 90 160 / 0.28); text-align: left; }
+#top li span:last-child { text-align: right; }
+#top:empty::after { content: 'NO SCORES YET. BE THE FIRST'; color: #b9cbe6; }
+#top .mine { background: #2f7dff; }
+#hint { display: none; position: absolute; left: 0; right: 0; bottom: 4cqh; text-align: center; font-size: 3.8cqh; font-weight: 700; letter-spacing: 0.06em; color: #fff; text-shadow: 0 0 1.4cqh #000, 0 0 3cqh #2b9cff; pointer-events: none; }
+[data-screen="play"] #hint { display: block; }
+.over h2 { font-size: 7cqh; letter-spacing: 0.22em; color: #ff7d66; }
+#final { font-size: 19cqh; line-height: 1; font-weight: 700; text-shadow: 0 0 5cqh rgb(70 150 255 / 0.85); }
+#stats { margin-top: 2cqh; font-size: 3.2cqh; color: #b9cbe6; white-space: pre; }
+.label { position: absolute; translate: -50% -50%; font-weight: 700; white-space: pre; animation: rise 0.7s ease-out forwards; }
+.points { font-size: 3.4cqh; color: #ffb39e; }
+.loop { font-size: 8cqh; color: #9fe4ff; text-shadow: 0 0 2cqh #2b9cff; animation-duration: 1s; }
+.ace { font-size: 15cqh; color: #ffe09a; text-shadow: 0 0 3cqh #ff9a2b; animation-duration: 1.4s; }
+@keyframes rise { 0% { scale: 1.7; opacity: 0; } 15% { scale: 1; opacity: 1; } 60% { opacity: 1; } 100% { margin-top: -6cqh; opacity: 0; } }
+@keyframes pulse { 50% { opacity: 0.45; } }

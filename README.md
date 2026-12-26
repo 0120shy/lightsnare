@@ -1,44 +1,48 @@
-# Skycall
+# Skyloop
 
-A 90-second browser game about shot-calling. Raiders approach three gates, scouts report what they
-see, and the player blocks the gate where the largest group ends up. Calling early scores more;
-waiting reveals whether the raiders have moved.
+A 90-second browser action game for an event booth. The player dashes through drones on a rainy
+rooftop. Every dash leaves a trail of light, and crossing that trail destroys everything inside the
+loop. The run ends with the Warden, a boss that only loops can damage.
 
 ## Run
 
-Requires Node.js 22 or later. There are no dependencies to install.
+Requires Node.js 22 or later and a browser with WebGL 2. There are no dependencies to install.
 
     npm start
 
-Open http://localhost:5180. Set `PORT` to use another port. Add `?seed=1` to replay the same rounds.
+Open http://localhost:5180. Set `PORT` to use another port. Add `?seed=1` to replay the same random
+sequence.
 
 ## Play
 
-- Start: Space, Enter or tap.
-- Call a gate: `1` `2` `3`, arrow keys, or tap a lane.
-- After a run, enter three initials to join today's scores.
-- The latest report for a gate replaces earlier ones. Jammed reports are always false.
+- Click or tap: dash toward that point. Each kill restores one of the three dash charges.
+- Move the pointer: drift slowly.
+- Cross your own trail: detonate the loop. Five or more kills in one loop is an ACE, which adds 1000
+  points and one health.
+- Red drones chase, yellow drones shoot, purple tanks and the Warden can only be hurt by loops.
+- Three hits end the run. Trapping the Warden three times wins it.
+- After a run, enter three initials to join today's scores, or click elsewhere to go again.
 
 ## Booth setup
 
 Open http://localhost:5180/board.html in a second window of the same browser and move it to the
-audience monitor. It updates after every run without a network. Scores stay in that browser's local
-storage; the board shows the current day only. To clear the day, open `board.html?operator`.
+audience monitor. It shows the live score, the next score to beat and today's ranking, without a
+network. Scores stay in that browser's local storage. To clear the day, open `board.html?operator`.
 
-An idle game returns to the title screen by itself.
+An abandoned result screen returns to the title by itself. Resolution drops automatically when the
+graphics hardware cannot keep up.
 
 ## Test
 
     npm test
 
-The tests check that every round is solvable from its honest reports and that shortcuts, such as
-always choosing the largest number heard, stay unreliable.
+Set `STATS=1` to print how long simulated players last, which helps when tuning difficulty.
 
 ## Structure
 
-- `src/round.js`: levels and round generation
-- `src/session.js`: phases, scoring, caller type
+- `src/sim.js`: rules, enemies, scoring; runs without a browser
+- `src/view.js`, `src/shaders.js`, `src/meshes.js`: WebGL 2 rendering and effects
+- `src/sound.js`: synthesized music and effects
+- `src/main.js`: input, screens and frame loop
 - `src/leaderboard.js`: scores in local storage
-- `src/board.js`: audience scoreboard
-- `src/view.js`, `src/audio.js`: canvas rendering, synthesized sound
-- `src/main.js`: input and frame loop
+- `src/board.js`: audience screen

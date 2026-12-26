@@ -3,12 +3,44 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Skycall</title>
+  <title>Skyloop</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
 </head>
-<body>
-  <canvas id="game" width="1280" height="720" role="img" aria-label="Skycall: block the gate with the most raiders using keys 1, 2 and 3"></canvas>
+<body data-screen="title">
+  <main>
+    <canvas id="game" role="img" aria-label="Skyloop: click to dash, cross your own trail to destroy what is inside"></canvas>
+    <div id="labels"></div>
+    <section class="hud">
+      <div class="left"><b id="score">0</b><span id="hp"></span></div>
+      <div class="center"><b id="time"></b></div>
+      <div class="right"><b id="mult"></b><span id="chain"></span><i id="fuse"></i></div>
+    </section>
+    <p id="hint"></p>
+    <section class="title">
+      <h1>SKYLOOP</h1>
+      <p><b>CLICK</b> to dash through them. <b>CROSS YOUR OWN LIGHT</b> to blow up everything inside.</p>
+      <p class="go">CLICK TO START</p>
+      <p id="title-best"></p>
+    </section>
+    <section class="over">
+      <div class="result">
+        <h2 id="verdict"></h2>
+        <div id="final"></div>
+        <p id="stats"></p>
+        <p class="go">CLICK TO GO AGAIN</p>
+      </div>
+      <div class="entry">
+        <h3>ENTER YOUR INITIALS</h3>
+        <div id="initials"></div>
+        <div id="keys"></div>
+      </div>
+      <div class="board">
+        <h3>TODAY'S TOP PILOTS</h3>
+        <ol id="top"></ol>
+      </div>
+    </section>
+  </main>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>
