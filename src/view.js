@@ -1,5 +1,6 @@
 import { createRandom } from './random.js';
 import { MESHES } from './meshes.js';
+import { effectLevels } from './motion.js';
 import { BLUR, CITY, FINISH, FLOOR, GLOW, MODEL, SKY } from './shaders.js';
 import { AIM_SECONDS, BOSS_HP, DASH_MAX, DASH_MIN, HALF_X, HALF_Z, RADIUS, TRAIL_SECONDS, previewLoop } from './sim.js';
 
@@ -63,7 +64,8 @@ function createProgram(gl, { vertex, fragment }) {
   return { program, uniforms };
 }
 
-export function createView(canvas) {
+/** `reducedMotion` is a media query list, or any object whose `matches` tells whether to calm the effects. */
+export function createView(canvas, reducedMotion) {
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
   if (!gl || !gl.getExtension('EXT_color_buffer_float')) throw new Error('This game needs WebGL 2 with float render targets.');
   const programs = Object.fromEntries(Object.entries({ MODEL, CITY, FLOOR, GLOW, SKY, BLUR, FINISH }).map(([k, v]) => [k, createProgram(gl, v)]));
@@ -275,7 +277,8 @@ export function createView(canvas) {
   let victory = null;
 
   function burst(x, z, color, count, speed) {
-    for (let i = 0; i < count; i++) {
+    const visible = Math.ceil(count * effectLevels(reducedMotion.matches).sparks);
+    for (let i = 0; i < visible; i++) {
       const a = Math.random() * Math.PI * 2;
       const v = speed * (0.3 + Math.random() * 0.9);
       sparks.push({ x, y: 0.5, z, vx: Math.sin(a) * v, vy: 2 + Math.random() * speed * 0.55, vz: Math.cos(a) * v, color, life: 0.35 + Math.random() * 0.5, age: 0 });
@@ -347,10 +350,11 @@ export function createView(canvas) {
     for (const b of Object.values(batches)) b.items.length = 0;
     glow.used = 0;
     const { player } = run;
+    const levels = effectLevels(reducedMotion.matches);
     const lights = [];
     const remains = (item) => !victory?.swept.has(item);
     if (run.phase !== 'dead') {
-      const blink = player.safe > 0.2 && !player.dash && Math.sin(clock * 40) > 0.2 ? 0.35 : 1;
+      const blink = player.safe > 0.2 && !player.dash && (!levels.flicker || Math.sin(clock * 40) > 0.2) ? 0.35 : 1;
       add('ship', [player.x, 0.1 + Math.sin(clock * 4) * 0.05, player.z], titleSpin ?? player.dir, player.dash ? [1.2, 1.2, 1.8] : 1.4, 0, COLORS.player, 2.4 * blink);
       lights.push([player.x, 1.4, player.z, 9, ...COLORS.player.map((c) => c * 1.7)]);
       sprite(player.x, 0.4, player.z, 2, COLORS.player, 0.12 * blink);
@@ -392,10 +396,10 @@ export function createView(canvas) {
       const appear = Math.min(1, e.age / 0.18);
       const stunned = e.stun > 0;
       const color = COLORS[e.type];
-      const pulse = stunned ? 0.5 + 0.5 * Math.sin(clock * 50) : 1;
+      const pulse = stunned ? 0.5 + (levels.flicker ? 0.5 * Math.sin(clock * 50) : 0) : 1;
       const yaw = e.type === 'chaser' ? clock * 9 + e.id : e.type === 'gunner' ? e.dir : clock * 0.8;
       const size = { chaser: 1.25, gunner: 1.3, tank: 1.3, boss: 1.15 }[e.type] * appear;
-      add(e.type, [e.x, 0.12 + Math.sin(clock * 5 + e.id) * 0.06, e.z], yaw, Math.max(0.01, size), stunned ? Math.sin(clock * 45) * 0.12 : 0, color, 2.1 * pulse);
+      add(e.type, [e.x, 0.12 + Math.sin(clock * 5 + e.id) * 0.06, e.z], yaw, Math.max(0.01, size), stunned && levels.flicker ? Math.sin(clock * 45) * 0.12 : 0, color, 2.1 * pulse);
       sprite(e.x, 0.5, e.z, { tank: 2.1, boss: 4 }[e.type] ?? 1.4, color, 0.12);
       if (e.type === 'boss') {
         for (let i = 0; i < e.hp; i++) circle(e.x, e.z, 3.1, 0.07, 0.13, color, 1.3, i / BOSS_HP + 0.02, (i + 1) / BOSS_HP - 0.02);
@@ -414,12 +418,12 @@ export function createView(canvas) {
       ribbon({ x: b.x - b.vx * 0.09, z: b.z - b.vz * 0.09 }, b, 0.4, 0.02, 0.2, COLORS.bullet, 0, 0.9);
     }
     if (victory && victory.age < victory.life) {
-      const fade = 1 - victory.age / victory.life;
+      const fade = (1 - victory.age / victory.life) * levels.wave;
       circle(victory.x, victory.z, front(victory), 0.4, Math.min(front(victory), 0.4 + 1.6 * fade), COLORS.gold, fade * 1.2);
       circle(victory.x, victory.z, front(victory) * 0.8, 0.3, 0.3, COLORS.boss, fade);
     }
     for (const f of flashes) {
-      const k = (1 - f.age / f.life) ** 2 * f.power;
+      const k = (1 - f.age / f.life) ** 2 * f.power * levels.light;
       lights.push([f.x, 1.6, f.z, f.reach, ...f.color.map((c) => c * k)]);
     }
     // Loop fill: a fan is enough, since the fill fades within half a second.
@@ -429,8 +433,8 @@ export function createView(canvas) {
       const center = b.polygon.reduce((c, p) => ({ x: c.x + p.x / b.polygon.length, z: c.z + p.z / b.polygon.length }), { x: 0, z: 0 });
       b.polygon.forEach((p, i) => {
         const q = b.polygon[(i + 1) % b.polygon.length];
-        for (const c of [center, p, q]) vertex(c.x, 0.15, c.z, 0, 2, color, (1 - t) ** 3 * 0.4);
-        ribbon(p, q, 0.34, 0.5 * (1 - t) + 0.05, 0.5 * (1 - t) + 0.05, color, (1 - t) * 2);
+        for (const c of [center, p, q]) vertex(c.x, 0.15, c.z, 0, 2, color, (1 - t) ** 3 * 0.4 * levels.blastFill);
+        ribbon(p, q, 0.34, 0.5 * (1 - t) + 0.05, 0.5 * (1 - t) + 0.05, color, (1 - t) * 2 * levels.blastEdge);
       });
     }
     for (const s of sparks) {
@@ -487,7 +491,8 @@ export function createView(canvas) {
     const k = 1 - Math.exp(-4 * dt);
     focus.x += (run.player.x * 0.05 - focus.x) * k;
     focus.z += (run.player.z * 0.05 - focus.z) * k;
-    const jolt = () => (Math.random() - 0.5) * shake * 1.3;
+    const levels = effectLevels(reducedMotion.matches);
+    const jolt = () => (Math.random() - 0.5) * shake * levels.shake * 1.3;
     const eye = title ? [Math.sin(clock * 0.12) * 5, 7.5, 13.5] : [EYE[0] + focus.x + jolt(), EYE[1] + jolt(), EYE[2] + focus.z + jolt()];
     const look = title ? [0, -0.9, 0] : [LOOK[0] + focus.x + jolt() * 0.5, 0, LOOK[2] + focus.z];
     camera = createCamera(eye, look, 16 / 9);
@@ -498,7 +503,7 @@ export function createView(canvas) {
     const wave = new Float32Array(16);
     waves.slice(-4).forEach((w, i) => {
       const t = w.age / w.life;
-      wave.set([w.x, w.z, front(w), w.power * (1 - t)], i * 4);
+      wave.set([w.x, w.z, front(w), w.power * levels.wave * (1 - t)], i * 4);
     });
     const shared = { uView: camera.matrix, uEye: eye, uTime: clock, uLightPos: lightPos, uLightColor: lightColor, uHalf: [HALF_X + 0.6, HALF_Z + 0.6], uWave: wave, uMirror: 1 };
 
@@ -549,7 +554,7 @@ export function createView(canvas) {
       source = b;
     });
     screenPass('FINISH', null, { uImage: image, uBloomA: blooms[0][1], uBloomB: blooms[1][1], uBloomC: blooms[2][1] },
-      { uTime: clock % 60, uHurt: hurt, uPunch: punch, uAspect: 16 / 9 });
+      { uTime: clock % 60, uHurt: hurt * levels.hurt, uPunch: punch * levels.distortion, uAspect: 16 / 9 });
   }
 
   return { render, react, pick, project };

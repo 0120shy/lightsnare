@@ -8,6 +8,8 @@ const midi = (note) => 440 * 2 ** ((note - 69) / 12);
 
 let context;
 let output;
+let master;
+let enabled = true;
 let music;
 let hiss;
 let nextNote = 0;
@@ -20,13 +22,22 @@ export function unlockAudio() {
   if (context) return context.resume();
   context = new AudioContext();
   output = context.createDynamicsCompressor();
-  output.connect(context.destination);
+  master = context.createGain();
+  master.gain.value = enabled ? 1 : 0;
+  output.connect(master).connect(context.destination);
   music = context.createGain();
   music.gain.value = 0.5;
   music.connect(output);
   hiss = context.createBuffer(1, context.sampleRate, context.sampleRate);
   const data = hiss.getChannelData(0);
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+}
+
+/** Silences or restores everything, including notes that are already sounding. */
+export function setSoundEnabled(next) {
+  enabled = next;
+  // The short fade avoids a click in the speakers.
+  if (context) master.gain.setTargetAtTime(enabled ? 1 : 0, context.currentTime, 0.01);
 }
 
 function envelope(node, at, gain, length, destination, pan = 0) {

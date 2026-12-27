@@ -1,6 +1,7 @@
 import { createLeaderboard } from './leaderboard.js';
 import { BOSS_HP, MAX_HP, RUN_SECONDS, STEP_SECONDS, createRun, multiplier, step, winBonus } from './sim.js';
-import { play, unlockAudio, updateMusic } from './sound.js';
+import { createSoundSetting, openStorage } from './settings.js';
+import { play, setSoundEnabled, unlockAudio, updateMusic } from './sound.js';
 import { createView } from './view.js';
 
 // A click slightly before a dash ends still counts.
@@ -26,8 +27,13 @@ const HINTS = {
 
 const element = (id) => document.getElementById(id);
 const canvas = element('game');
-const view = createView(canvas);
-const leaderboard = createLeaderboard(localStorage);
+const soundButton = element('sound');
+// Read at every use, so that a change of the system setting applies at once.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const view = createView(canvas, reducedMotion);
+const storage = openStorage(() => localStorage);
+const leaderboard = createLeaderboard(storage);
+const sound = createSoundSetting(storage);
 const live = new BroadcastChannel('skyloop.live');
 // ?seed=<number> replays identical arrivals, for testing and for fair head-to-head play.
 const fixedSeed = new URLSearchParams(location.search).get('seed');
@@ -101,6 +107,7 @@ function handle(event) {
     element('labels').replaceChildren();
     label('WARDEN DOWN', 0, -4, 'win');
   }
+  if (reducedMotion.matches) hold = slow = 0;
 }
 
 function advance(dt) {
@@ -141,8 +148,18 @@ function showInitials() {
   element('initials').textContent = initials.padEnd(INITIALS, '_');
 }
 
+function todaysScores() {
+  try {
+    return leaderboard.today();
+  } catch (error) {
+    // Setting unreadable data aside fails when storage is full; the game goes on without a board.
+    console.error('Scores not available', error);
+    return [];
+  }
+}
+
 function showBoard(rank) {
-  const entries = leaderboard.today();
+  const entries = todaysScores();
   const rows = entries.slice(0, TOP_ROWS).map((entry, i) => ({ ...entry, place: i }));
   // A player outside the top rows still sees their own place, in the last row.
   if (rank >= TOP_ROWS) rows[TOP_ROWS - 1] = { ...entries[rank], place: rank };
@@ -199,16 +216,19 @@ function updateHud(dt) {
 
 addEventListener('pointermove', (event) => {
   idleFor = 0;
+  // A finger that slips on the button must not steer the ship toward it.
+  if (soundButton.contains(event.target)) return;
   Object.assign(pointer, view.pick(event));
 });
 addEventListener('pointerdown', (event) => {
   unlockAudio();
-  if (event.target.closest('#keys')) return;
+  if (event.target.closest('#keys, #sound')) return;
   Object.assign(pointer, view.pick(event));
   if (screen === 'play') dashFor = DASH_BUFFER;
   else if (screen === 'title' || overFor > resultDelay() + RESULT_LOCK) start();
 });
 addEventListener('keydown', (event) => {
+  if (soundButton.contains(event.target)) return;
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
   // event.code names the physical key, so a non-Latin input method cannot block typing.
   const letter = event.code === 'Backspace' ? 'DELETE' : /^Key([A-Z])$/.exec(event.code)?.[1];
@@ -227,6 +247,23 @@ element('keys').append(...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'DELETE'].map((lette
   return key;
 }));
 
+function showSound() {
+  setSoundEnabled(sound.isOn());
+  soundButton.setAttribute('aria-pressed', sound.isOn());
+}
+soundButton.addEventListener('click', (event) => {
+  idleFor = 0;
+  unlockAudio();
+  sound.toggle();
+  showSound();
+  // Focus left behind by a mouse or finger would swallow the initials typed next. Keyboard clicks
+  // have detail 0 and keep it.
+  if (event.detail > 0) soundButton.blur();
+});
+// A held Enter key would click over and over.
+soundButton.addEventListener('keydown', (event) => { if (event.repeat) event.preventDefault(); });
+showSound();
+
 function shareLive(dt) {
   liveIn -= dt;
   if (liveIn > 0) return;
@@ -240,7 +277,7 @@ function shareLive(dt) {
 
 function showTitle() {
   run = createRun(seed());
-  const [top] = leaderboard.today();
+  const [top] = todaysScores();
   element('title-best').textContent = top ? `TODAY'S BEST   ${top.name}   ${top.score.toLocaleString('en-US')}` : '';
   setScreen('title');
 }

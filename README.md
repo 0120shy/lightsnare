@@ -25,11 +25,21 @@ sequence.
   and adds 1000 points per health and 100 per second left.
 - After a run, enter three initials to join today's scores, or click elsewhere to go again.
 
+## Sound and motion
+
+- The button in the bottom right corner turns all sound on or off, on every screen. It works by mouse,
+  touch, or Tab and then Space or Enter. The browser remembers the choice.
+- If the system asks for reduced motion (`prefers-reduced-motion`), the game drops camera shake,
+  flicker and slow motion and strongly dims flashes, shockwaves and the win sequence. Enemy warnings,
+  aim lines and the loop preview stay as they are, and so do the rules.
+
 ## Booth setup
 
 Open http://localhost:5180/board.html in a second window of the same browser and move it to the
 audience monitor. It shows the live score, the next score to beat and today's ranking, without a
 network. Scores stay in that browser's local storage. To clear the day, open `board.html?operator`.
+If the browser blocks local storage, the game still runs, but scores and the sound choice last only
+until the page closes, and the audience screen does not work.
 
 An abandoned result screen returns to the title by itself. Resolution drops automatically when the
 graphics hardware cannot keep up.
@@ -45,6 +55,8 @@ Set `STATS=1` to print how long simulated players last, which helps when tuning 
 - `src/sim.js`: rules, enemies, scoring; runs without a browser
 - `src/view.js`, `src/shaders.js`, `src/meshes.js`: WebGL 2 rendering and effects
 - `src/sound.js`: synthesized music and effects
+- `src/settings.js`: sound choice, and a fallback for blocked storage
+- `src/motion.js`: effect strengths for the default look and for reduced motion
 - `src/main.js`: input, screens and frame loop
 - `src/leaderboard.js`: scores in local storage
 - `src/board.js`: audience screen
