@@ -14,6 +14,10 @@ const SAMPLE_FRAMES = 50;
 const MAX_MODELS = 160;
 const MAX_GLOW_VERTICES = 24000;
 const LIGHTS = 10;
+// From any point, the win shockwave has to cross the whole floor.
+const WIN_REACH = Math.hypot(HALF_X, HALF_Z) * 2 + 1;
+// In effect time; slow motion stretches it to most of the pause before the result screen.
+const WIN_WAVE_SECONDS = 1;
 const COLORS = {
   player: [0.25, 0.85, 1.7], chaser: [1.9, 0.3, 0.16], gunner: [1.8, 0.75, 0.12], tank: [1.35, 0.2, 1.5], boss: [2.3, 0.12, 0.4],
   loop: [0.5, 1.2, 2.2], bullet: [2.2, 0.8, 0.2], gold: [2.2, 1.5, 0.45],
@@ -145,13 +149,18 @@ export function createView(canvas) {
     const [p, q, r, s] = [corner(a, widthA, -1, alphaA), corner(a, widthA, 1, alphaA), corner(b, widthB, -1, alphaB), corner(b, widthB, 1, alphaB)];
     for (const c of [p, q, r, q, s, r]) vertex(...c);
   }
+  /** Ring or arc whose parts share their corners, so that even a wide one has no seams. */
   function circle(x, z, radius, y, width, color, alpha, from = 0, to = 1) {
     const parts = 40;
-    const at = (i) => {
+    const at = (i, side) => {
       const a = (from + (to - from) * (i / parts)) * Math.PI * 2;
-      return { x: x + Math.sin(a) * radius, z: z - Math.cos(a) * radius };
+      const r = radius + width * side;
+      return [x + Math.sin(a) * r, y, z - Math.cos(a) * r, side, 0, color, alpha];
     };
-    for (let i = 0; i < parts; i++) ribbon(at(i), at(i + 1), y, width, width, color, alpha);
+    for (let i = 0; i < parts; i++) {
+      const [p, q, r, s] = [at(i, -1), at(i, 1), at(i + 1, -1), at(i + 1, 1)];
+      for (const c of [p, q, r, q, s, r]) vertex(...c);
+    }
   }
   /** Fills any polygon, concave ones included, in bands between the heights of its corners. */
   function fill(polygon, y, color, alpha) {
@@ -261,6 +270,9 @@ export function createView(canvas) {
   let hurt = 0;
   let clock = 0;
   const focus = { x: 0, z: 0 };
+  let bossFell = { x: 0, z: 0 };
+  // The shockwave of a win, with the leftover drones, bullets and warnings that it has swept away.
+  let victory = null;
 
   function burst(x, z, color, count, speed) {
     for (let i = 0; i < count; i++) {
@@ -271,12 +283,27 @@ export function createView(canvas) {
   }
   const flash = (x, z, color, power, life, reach = 11) => flashes.push({ x, z, color, power, life, reach, age: 0 });
 
+  const front = (wave) => wave.reach * (1 - (1 - Math.min(1, wave.age / wave.life)) ** 2);
+
+  /** Bursts what the win shockwave reaches. Sparks only: a light for each would make the screen flicker. */
+  function sweep(run) {
+    if (run.phase !== 'won') victory = null;
+    if (!victory) return;
+    const radius = front(victory);
+    for (const item of [...run.enemies, ...run.bullets, ...run.warnings]) {
+      if (victory.swept.has(item) || Math.hypot(item.x - victory.x, item.z - victory.z) > radius) continue;
+      victory.swept.add(item);
+      burst(item.x, item.z, COLORS[item.type ?? 'bullet'], item.type ? 16 : 5, 9);
+    }
+  }
+
   /** Turns a rule event into light, particles and camera movement. */
   function react(event) {
     const { x, z } = event;
     switch (event.type) {
       case 'dash': flash(x, z, COLORS.player, 3, 0.2); break;
       case 'kill':
+        if (event.enemy === 'boss') bossFell = { x, z };
         burst(x, z, COLORS[event.enemy], { tank: 60, boss: 320 }[event.enemy] ?? 26, event.enemy === 'boss' ? 22 : 11);
         flash(x, z, COLORS[event.enemy], 7, 0.28);
         waves.push({ x, z, age: 0, life: 0.4, reach: 3, power: 0.8 });
@@ -297,6 +324,16 @@ export function createView(canvas) {
       case 'cut': burst(x, z, COLORS.bullet, 6, 6); break;
       case 'fire': flash(x, z, COLORS.gunner, 5, 0.2); break;
       case 'arrive': burst(x, z, COLORS.chaser, 8, 5); flash(x, z, COLORS.chaser, 3, 0.25); break;
+      case 'won':
+        // The event carries the player's position; the explosion belongs where the boss fell.
+        victory = { ...bossFell, age: 0, life: WIN_WAVE_SECONDS, reach: WIN_REACH, power: 2.4, swept: new Set() };
+        waves.push(victory);
+        burst(victory.x, victory.z, COLORS.gold, 260, 30);
+        // Starts together with the lights of the winning loop and only fades, so it reads as one flash.
+        flash(victory.x, victory.z, COLORS.gold, 14, 0.9, 26);
+        shake = 1;
+        punch = 1;
+        break;
       case 'hurt': case 'dead':
         hurt = 1; shake = 0.9;
         burst(x, z, COLORS.player, event.type === 'dead' ? 160 : 40, event.type === 'dead' ? 17 : 12);
@@ -311,6 +348,7 @@ export function createView(canvas) {
     glow.used = 0;
     const { player } = run;
     const lights = [];
+    const remains = (item) => !victory?.swept.has(item);
     if (run.phase !== 'dead') {
       const blink = player.safe > 0.2 && !player.dash && Math.sin(clock * 40) > 0.2 ? 0.35 : 1;
       add('ship', [player.x, 0.1 + Math.sin(clock * 4) * 0.05, player.z], titleSpin ?? player.dir, player.dash ? [1.2, 1.2, 1.8] : 1.4, 0, COLORS.player, 2.4 * blink);
@@ -345,12 +383,12 @@ export function createView(canvas) {
       ribbon(a, b, 0.3, 0.55, 0.55, COLORS.player, fade(a) * 0.55, fade(b) * 0.55);
       ribbon(a, b, 0.32, 0.13, 0.13, [1.6, 2.2, 2.6], fade(a) * 1.6, fade(b) * 1.6);
     }
-    for (const w of run.warnings) {
+    for (const w of run.warnings.filter(remains)) {
       const t = Math.max(0, 1 - w.left / 0.75);
       circle(w.x, w.z, w.type === 'boss' ? 3.4 + Math.sin(clock * 12) * 0.25 : 1.5 - t, 0.06, 0.09, COLORS[w.type], 0.4 + t);
       ribbon({ x: w.x - 0.3, z: w.z }, { x: w.x + 0.3, z: w.z }, 0.06, 0.05, 0.05, COLORS[w.type], t);
     }
-    for (const e of run.enemies) {
+    for (const e of run.enemies.filter(remains)) {
       const appear = Math.min(1, e.age / 0.18);
       const stunned = e.stun > 0;
       const color = COLORS[e.type];
@@ -370,10 +408,15 @@ export function createView(canvas) {
         }
       }
     }
-    for (const b of run.bullets) {
+    for (const b of run.bullets.filter(remains)) {
       sprite(b.x, 0.5, b.z, 0.85, COLORS.bullet, 0.8);
       sprite(b.x, 0.5, b.z, 0.32, [3, 2.4, 1.6], 1.6);
       ribbon({ x: b.x - b.vx * 0.09, z: b.z - b.vz * 0.09 }, b, 0.4, 0.02, 0.2, COLORS.bullet, 0, 0.9);
+    }
+    if (victory && victory.age < victory.life) {
+      const fade = 1 - victory.age / victory.life;
+      circle(victory.x, victory.z, front(victory), 0.4, Math.min(front(victory), 0.4 + 1.6 * fade), COLORS.gold, fade * 1.2);
+      circle(victory.x, victory.z, front(victory) * 0.8, 0.3, 0.3, COLORS.boss, fade);
     }
     for (const f of flashes) {
       const k = (1 - f.age / f.life) ** 2 * f.power;
@@ -440,6 +483,7 @@ export function createView(canvas) {
     adaptResolution();
     fit();
     updateEffects(dt);
+    sweep(run);
     const k = 1 - Math.exp(-4 * dt);
     focus.x += (run.player.x * 0.05 - focus.x) * k;
     focus.z += (run.player.z * 0.05 - focus.z) * k;
@@ -454,7 +498,7 @@ export function createView(canvas) {
     const wave = new Float32Array(16);
     waves.slice(-4).forEach((w, i) => {
       const t = w.age / w.life;
-      wave.set([w.x, w.z, w.reach * (1 - (1 - t) ** 2), w.power * (1 - t)], i * 4);
+      wave.set([w.x, w.z, front(w), w.power * (1 - t)], i * 4);
     });
     const shared = { uView: camera.matrix, uEye: eye, uTime: clock, uLightPos: lightPos, uLightColor: lightColor, uHalf: [HALF_X + 0.6, HALF_Z + 0.6], uWave: wave, uMirror: 1 };
 

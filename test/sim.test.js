@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createRandom } from '../src/random.js';
-import { BOSS_HP, BOSS_SECONDS, HALF_X, HALF_Z, RUN_SECONDS, STEP_SECONDS, TRAIL_SECONDS, createRun, previewLoop, step } from '../src/sim.js';
+import { BOSS_HP, BOSS_SECONDS, HALF_X, HALF_Z, RUN_SECONDS, STEP_SECONDS, TRAIL_SECONDS, createRun, previewLoop, step, winBonus } from '../src/sim.js';
 
 const DT = STEP_SECONDS;
 
@@ -146,6 +146,32 @@ test('the boss arrives on time and falls to three loops, which wins the run', ()
   }
   assert.equal(events.filter((e) => e.type === 'crack').length, BOSS_HP - 1);
   assert.equal(run.phase, 'won');
+});
+
+test('a win adds 1000 points per health and 100 per started second left', () => {
+  const win = (time, hp) => {
+    const run = almostClosed();
+    const boss = { id: 1, type: 'boss', x: 0.1, z: -0.3, dir: 0, age: 0, stun: 9, aim: 0, cooldown: 9, hp: 1 };
+    // The trail ages with the clock, so it moves along to the new time.
+    const trail = run.trail.map((p) => ({ ...p, born: p.born + time - run.time }));
+    Object.assign(run, { time, trail, bossSent: true, enemies: [boss] });
+    run.player.hp = hp;
+    const { score } = run;
+    const kills = dashTo(run, -4, 4).filter((e) => e.type === 'kill');
+    assert.equal(run.phase, 'won');
+    const bonus = winBonus(run);
+    assert.equal(run.score, score + kills.reduce((sum, e) => sum + e.points, 0) + bonus.health + bonus.time);
+    return bonus;
+  };
+  assert.deepEqual(win(60, 3), { health: 3000, time: 3000 });
+  assert.deepEqual(win(80.5, 5), { health: 5000, time: 1000 });
+});
+
+test('the bonus for time left never drops below zero', () => {
+  const run = createRun(1);
+  // The last tick can end just past the limit.
+  run.time = RUN_SECONDS + STEP_SECONDS / 2;
+  assert.equal(winBonus(run).time, 0);
 });
 
 test('a dash kills drones but only stuns a tank', () => {

@@ -58,5 +58,6 @@ li:first-child span:first-child { color: inherit; }
   text-align: center;
   line-height: 0.95;
 }
-[data-shout="on"] #shout { opacity: 1; }
+[data-shout] #shout { opacity: 1; }
+[data-shout="won"] #shout { background: radial-gradient(rgb(110 62 8 / 0.92), rgb(3 5 13 / 0.92) 75%); }
 button { align-self: center; margin-top: 2vh; padding: 1vh 2vw; font: inherit; font-size: 2.4vh; }

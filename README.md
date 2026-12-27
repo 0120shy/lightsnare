@@ -21,7 +21,8 @@ sequence.
   dash would close and rings mark what it would catch. Five or more kills in one loop is an ACE, which adds 1000
   points and one health.
 - Red drones chase, yellow drones shoot, purple tanks and the Warden can only be hurt by loops.
-- Five hits end the run, and the Warden's arrival restores one. Trapping the Warden three times wins it.
+- Five hits end the run, and the Warden's arrival restores one. Trapping the Warden three times wins it
+  and adds 1000 points per health and 100 per second left.
 - After a run, enter three initials to join today's scores, or click elsewhere to go again.
 
 ## Booth setup

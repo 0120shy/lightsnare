@@ -1,11 +1,15 @@
 import { createLeaderboard } from './leaderboard.js';
-import { BOSS_HP, MAX_HP, RUN_SECONDS, STEP_SECONDS, createRun, multiplier, step } from './sim.js';
+import { BOSS_HP, MAX_HP, RUN_SECONDS, STEP_SECONDS, createRun, multiplier, step, winBonus } from './sim.js';
 import { play, unlockAudio, updateMusic } from './sound.js';
 import { createView } from './view.js';
 
 // A click slightly before a dash ends still counts.
 const DASH_BUFFER = 0.14;
 const RESULT_DELAY = 1.1;
+// With WIN_HOLD, the win effects get just under two seconds before the result covers them.
+const WIN_RESULT_DELAY = 1.8;
+const WIN_HOLD = 0.12;
+const WIN_SLOW = 1.1;
 // Keeps the last frantic clicks of a run from skipping the result.
 const RESULT_LOCK = 0.7;
 // Returns an abandoned booth screen to the title for the next player.
@@ -44,6 +48,8 @@ let overFor = 0;
 let shownScore = 0;
 let last = performance.now();
 
+const resultDelay = () => (run.phase === 'won' ? WIN_RESULT_DELAY : RESULT_DELAY);
+
 function setScreen(next) {
   screen = next;
   idleFor = 0;
@@ -73,7 +79,7 @@ function handle(event) {
   view.react(event);
   play(event, run.chain);
   if (event.type === 'loop' && event.kills) learned.loop = true;
-  if (event.type === 'loop' || event.type === 'boss') live.postMessage({ type: event.type, ace: event.ace, kills: event.kills });
+  if (['loop', 'boss', 'won'].includes(event.type)) live.postMessage({ type: event.type, ace: event.ace, kills: event.kills });
   if (event.type === 'kill') {
     hold = Math.max(hold, 0.028);
     if (!event.looped) label(event.points, event.x, event.z, 'points');
@@ -88,6 +94,13 @@ function handle(event) {
     hold = 0.12;
     slow = 0.3;
   } else if (event.type === 'dead') slow = 1;
+  else if (event.type === 'won') {
+    hold = WIN_HOLD;
+    slow = WIN_SLOW;
+    // The winning loop has just added its own labels, which would overlap this one.
+    element('labels').replaceChildren();
+    label('WARDEN DOWN', 0, -4, 'win');
+  }
 }
 
 function advance(dt) {
@@ -107,10 +120,16 @@ function advance(dt) {
   }
   if (run.phase === 'play') return;
   overFor += dt;
-  if (overFor < RESULT_DELAY || screen !== 'play') return;
+  if (overFor < resultDelay() || screen !== 'play') return;
   element('verdict').textContent = { won: 'ROOFTOP SAVED', timeup: 'OUT OF TIME', dead: 'SHOT DOWN' }[run.phase];
   element('final').textContent = run.score.toLocaleString('en-US');
   element('stats').textContent = `${run.kills} KILLS   ·   BEST CHAIN ${run.bestChain}   ·   ${run.loops} LOOPS`;
+  document.body.dataset.ending = run.phase;
+  if (run.phase === 'won') {
+    const bonus = winBonus(run);
+    element('bonus-health').textContent = `+${bonus.health.toLocaleString('en-US')}`;
+    element('bonus-time').textContent = `+${bonus.time.toLocaleString('en-US')}`;
+  }
   initials = '';
   showInitials();
   document.body.dataset.panel = run.score > 0 ? 'initials' : 'board';
@@ -187,7 +206,7 @@ addEventListener('pointerdown', (event) => {
   if (event.target.closest('#keys')) return;
   Object.assign(pointer, view.pick(event));
   if (screen === 'play') dashFor = DASH_BUFFER;
-  else if (screen === 'title' || overFor > RESULT_DELAY + RESULT_LOCK) start();
+  else if (screen === 'title' || overFor > resultDelay() + RESULT_LOCK) start();
 });
 addEventListener('keydown', (event) => {
   if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;

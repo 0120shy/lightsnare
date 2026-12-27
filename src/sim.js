@@ -29,11 +29,19 @@ const BULLET_SPEED = 6;
 const BOSS_BULLETS = 10;
 const MIN_LOOP_AREA = 3;
 const ACE_KILLS = 5;
+const HEALTH_BONUS = 1000;
+const SECOND_BONUS = 100;
 // Long enough to leave a crowd after a hit instead of losing the next heart to it.
 const HURT_SAFE_SECONDS = 2;
 
 const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 export const multiplier = (run) => Math.min(9, 1 + Math.floor(run.chain / 4));
+
+/** Points that a win adds to the score, by source. */
+export const winBonus = (run) => ({
+  health: run.player.hp * HEALTH_BONUS,
+  time: Math.max(0, Math.ceil(RUN_SECONDS - run.time)) * SECOND_BONUS,
+});
 
 export function createRun(seed) {
   return {
@@ -322,7 +330,8 @@ export function step(run, input, dt) {
   const { x, z } = run.player;
   if (events.some((event) => event.type === 'kill' && event.enemy === 'boss')) {
     run.phase = 'won';
-    run.score += run.player.hp * 1000 + Math.ceil(RUN_SECONDS - run.time) * 100;
+    const bonus = winBonus(run);
+    run.score += bonus.health + bonus.time;
     events.push({ type: 'won', x, z });
   } else if (run.time >= RUN_SECONDS) {
     run.phase = 'timeup';

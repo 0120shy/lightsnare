@@ -1,9 +1,12 @@
 import { createLeaderboard } from './leaderboard.js';
+import { BOSS_HP } from './sim.js';
 
 const ROWS = 8;
 // Storage events cover new scores; the timer only rolls the board over at midnight.
 const REFRESH_MS = 30_000;
 const SHOUT_MS = 1600;
+// The win is the climax of a run, so the crowd gets longer to read it.
+const WIN_SHOUT_MS = 4000;
 
 const leaderboard = createLeaderboard(localStorage);
 const element = (id) => document.getElementById(id);
@@ -31,15 +34,16 @@ function chase(score) {
   return above ? `${number(above.score - score + 1)} TO PASS ${above.name}` : 'NEW TOP SCORE';
 }
 
-function shout(text) {
+function shout(text, style = 'on', duration = SHOUT_MS) {
   element('shout').textContent = text;
-  document.body.dataset.shout = 'on';
+  document.body.dataset.shout = style;
   clearTimeout(shoutTimer);
-  shoutTimer = setTimeout(() => delete document.body.dataset.shout, SHOUT_MS);
+  shoutTimer = setTimeout(() => delete document.body.dataset.shout, duration);
 }
 
 new BroadcastChannel('skyloop.live').addEventListener('message', ({ data }) => {
   if (data.type === 'boss') return shout('WARDEN INBOUND');
+  if (data.type === 'won') return shout('WARDEN DEFEATED', 'won', WIN_SHOUT_MS);
   if (data.type === 'loop') {
     if (data.ace) shout(`ACE ×${data.kills}`);
     return;
@@ -49,7 +53,7 @@ new BroadcastChannel('skyloop.live').addEventListener('message', ({ data }) => {
   element('live-score').textContent = number(data.score);
   element('live-time').textContent = `${data.time}s`;
   element('live-chain').textContent = `×${data.multiplier}   ${data.chain} CHAIN`;
-  element('live-chase').textContent = data.boss === null ? chase(data.score) : `WARDEN ${data.boss}/3`;
+  element('live-chase').textContent = data.boss === null ? chase(data.score) : `WARDEN ${data.boss}/${BOSS_HP}`;
 });
 
 const clear = element('clear');
