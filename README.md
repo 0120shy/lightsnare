@@ -60,3 +60,7 @@ Set `STATS=1` to print how long simulated players last, which helps when tuning 
 - `src/main.js`: input, screens and frame loop
 - `src/leaderboard.js`: scores in local storage
 - `src/board.js`: audience screen
+
+## License
+
+[MIT](LICENSE)
