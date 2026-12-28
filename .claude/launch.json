@@ -1,6 +1,6 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "skycall", "runtimeExecutable": "node", "runtimeArgs": ["serve.mjs"], "port": 5180 }
+    { "name": "lightsnare", "runtimeExecutable": "node", "runtimeArgs": ["serve.mjs"], "port": 5180 }
   ]
 }

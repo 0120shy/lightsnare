@@ -1,6 +1,6 @@
 import { createLeaderboard } from './leaderboard.js';
 import { BOSS_HP, MAX_HP, RUN_SECONDS, STEP_SECONDS, createRun, multiplier, step, winBonus } from './sim.js';
-import { createSoundSetting, openStorage } from './settings.js';
+import { adoptFormerData, createSoundSetting, openStorage } from './settings.js';
 import { play, setSoundEnabled, unlockAudio, updateMusic } from './sound.js';
 import { createView } from './view.js';
 
@@ -32,9 +32,10 @@ const soundButton = element('sound');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const view = createView(canvas, reducedMotion);
 const storage = openStorage(() => localStorage);
+adoptFormerData(storage);
 const leaderboard = createLeaderboard(storage);
 const sound = createSoundSetting(storage);
-const live = new BroadcastChannel('skyloop.live');
+const live = new BroadcastChannel('lightsnare.live');
 // ?seed=<number> replays identical arrivals, for testing and for fair head-to-head play.
 const fixedSeed = new URLSearchParams(location.search).get('seed');
 const seed = () => (fixedSeed === null ? crypto.getRandomValues(new Uint32Array(1))[0] : Number(fixedSeed));

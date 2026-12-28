@@ -45,10 +45,10 @@ test('scores survive a restart', () => {
 
 for (const bad of ['{broken', '{"a":1}', 'null']) {
   test(`unreadable data ${bad} is set aside, not lost`, () => {
-    const storage = fakeStorage({ 'skyloop.scores': bad });
+    const storage = fakeStorage({ 'lightsnare.scores': bad });
     const board = createLeaderboard(storage, () => NOON);
     assert.deepEqual(board.today(), []);
-    assert.equal(storage.getItem(`skyloop.scores.unreadable.${NOON}`), bad);
+    assert.equal(storage.getItem(`lightsnare.scores.unreadable.${NOON}`), bad);
     assert.equal(board.add('AAA', 1), 0);
   });
 }

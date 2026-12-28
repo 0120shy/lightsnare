@@ -1,4 +1,4 @@
-const KEY = 'skyloop.scores';
+const KEY = 'lightsnare.scores';
 
 const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
 

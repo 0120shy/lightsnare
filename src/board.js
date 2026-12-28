@@ -1,4 +1,5 @@
 import { createLeaderboard } from './leaderboard.js';
+import { adoptFormerData } from './settings.js';
 import { BOSS_HP } from './sim.js';
 
 const ROWS = 8;
@@ -8,6 +9,7 @@ const SHOUT_MS = 1600;
 // The win is the climax of a run, so the crowd gets longer to read it.
 const WIN_SHOUT_MS = 4000;
 
+adoptFormerData(localStorage);
 const leaderboard = createLeaderboard(localStorage);
 const element = (id) => document.getElementById(id);
 const number = (value) => value.toLocaleString('en-US');
@@ -41,7 +43,7 @@ function shout(text, style = 'on', duration = SHOUT_MS) {
   shoutTimer = setTimeout(() => delete document.body.dataset.shout, duration);
 }
 
-new BroadcastChannel('skyloop.live').addEventListener('message', ({ data }) => {
+new BroadcastChannel('lightsnare.live').addEventListener('message', ({ data }) => {
   if (data.type === 'boss') return shout('WARDEN INBOUND');
   if (data.type === 'won') return shout('WARDEN DEFEATED', 'won', WIN_SHOUT_MS);
   if (data.type === 'loop') {

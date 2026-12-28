@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createLeaderboard } from '../src/leaderboard.js';
-import { createSoundSetting, openStorage } from '../src/settings.js';
+import { adoptFormerData, createSoundSetting, openStorage } from '../src/settings.js';
 
 function fakeStorage() {
   const items = new Map();
-  return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value) };
+  return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => items.set(key, value), removeItem: (key) => items.delete(key) };
 }
 
 function refuse() {
@@ -50,4 +50,31 @@ test('sound still toggles when storage refuses to save', (t) => {
   assert.equal(sound.toggle(), false);
   assert.equal(sound.isOn(), false);
   assert.equal(sound.toggle(), true);
+});
+
+test('data under the former keys moves to the current ones', () => {
+  const storage = fakeStorage();
+  createLeaderboard(storage).add('AAA', 100);
+  storage.setItem('skyloop.scores', storage.getItem('lightsnare.scores'));
+  storage.removeItem('lightsnare.scores');
+  storage.setItem('skyloop.sound', 'off');
+  adoptFormerData(storage);
+  assert.equal(createLeaderboard(storage).today()[0].name, 'AAA');
+  assert.equal(createSoundSetting(storage).isOn(), false);
+  assert.equal(storage.getItem('skyloop.scores'), null);
+});
+
+test('former data never replaces current data', () => {
+  const storage = fakeStorage();
+  storage.setItem('skyloop.sound', 'off');
+  storage.setItem('lightsnare.sound', 'on');
+  adoptFormerData(storage);
+  assert.equal(storage.getItem('lightsnare.sound'), 'on');
+  assert.equal(storage.getItem('skyloop.sound'), 'off');
+});
+
+test('former data stays in place when storage refuses to save', (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const storage = { ...fakeStorage(), setItem: refuse, getItem: (key) => (key === 'skyloop.scores' ? '[]' : null), removeItem: () => assert.fail('deleted unsaved data') };
+  adoptFormerData(storage);
 });

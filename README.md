@@ -1,4 +1,4 @@
-# Skyloop
+# Lightsnare
 
 A 90-second browser action game for an event booth. The player dashes through drones on a rainy
 rooftop. Every dash leaves a trail of light, and crossing that trail destroys everything inside the

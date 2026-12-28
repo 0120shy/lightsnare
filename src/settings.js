@@ -1,4 +1,22 @@
-const SOUND_KEY = 'skyloop.sound';
+const SOUND_KEY = 'lightsnare.sound';
+
+// Browsers that ran the game as Skyloop hold their data under these keys.
+const FORMER_KEYS = { 'skyloop.scores': 'lightsnare.scores', 'skyloop.sound': SOUND_KEY };
+
+/** Moves data from the former keys. Data already under the current keys wins, and nothing is deleted then. */
+export function adoptFormerData(storage) {
+  try {
+    for (const [former, current] of Object.entries(FORMER_KEYS)) {
+      const value = storage.getItem(former);
+      if (value === null || storage.getItem(current) !== null) continue;
+      storage.setItem(current, value);
+      storage.removeItem(former);
+    }
+  } catch (error) {
+    // The former data stays where it is, and the next start tries again.
+    console.warn('Former data not moved', error);
+  }
+}
 
 function createMemoryStorage() {
   const items = new Map();
